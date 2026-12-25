@@ -1,5 +1,7 @@
 package ru.plasmadynamics.visits.mobile.ui
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -7,25 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -174,15 +159,19 @@ fun ChecklistScreen(visitId: String, onDone: () -> Unit) {
 
     // ---------- UI ----------
 
+    Column(Modifier.fillMaxSize().imePadding()) {
+    AppHeader(visit.name, "${visit.locationName}, ${formatMillis(visit.scheduledAt)}", onBack = onDone)
+    // Сколько пунктов уже заполнено
+    val filled = fields.count { f -> data?.answers?.any { it.fieldId == f.id && !it.value.isNullOrBlank() } == true }
+    LinearProgressIndicator(
+        progress = { if (fields.isEmpty()) 0f else filled.toFloat() / fields.size },
+        modifier = Modifier.fillMaxWidth().height(6.dp),
+    )
     Column(
-        Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(visit.name, style = MaterialTheme.typography.titleLarge)
-        Text(
-            "${visit.locationName} · ${formatMillis(visit.scheduledAt)}",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Text("Заполнено $filled из ${fields.size}", style = MaterialTheme.typography.bodySmall)
 
         fields.forEach { field ->
             FieldCard(
@@ -211,11 +200,10 @@ fun ChecklistScreen(visitId: String, onDone: () -> Unit) {
         }
 
         if (visit.status != "COMPLETED") {
-            Button(onClick = { completeVisit() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Завершить визит")
-            }
+            PrimaryButton("Завершить визит") { completeVisit() }
         }
-        TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("К списку") }
+        Spacer(Modifier.navigationBarsPadding())
+    }
     }
 }
 
@@ -229,8 +217,7 @@ private fun FieldCard(
     onComment: (String) -> Unit,
     onPhoto: () -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Panel {
             Text(
                 field.title + if (field.isRequired) " *" else "",
                 style = MaterialTheme.typography.titleSmall,
@@ -239,34 +226,19 @@ private fun FieldCard(
             when (field.fieldType) {
                 "YES_NO" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("YES" to "Да", "NO" to "Нет").forEach { (value, label) ->
-                        val selected = answer?.value == value
-                        if (selected) {
-                            Button(onClick = { onValue(value) }) { Text(label) }
-                        } else {
-                            OutlinedButton(onClick = { onValue(value) }) { Text(label) }
-                        }
+                        Choice(label, answer?.value == value, Modifier.weight(1f)) { onValue(value) }
                     }
                 }
 
                 "RATING_1_5" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (1..5).forEach { n ->
-                        val selected = answer?.value == n.toString()
-                        if (selected) {
-                            Button(onClick = { onValue(n.toString()) }) { Text(n.toString()) }
-                        } else {
-                            OutlinedButton(onClick = { onValue(n.toString()) }) { Text(n.toString()) }
-                        }
+                        Choice(n.toString(), answer?.value == n.toString(), Modifier.weight(1f)) { onValue(n.toString()) }
                     }
                 }
 
-                "SELECT" -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                "SELECT" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     selectOptions(field).forEach { option ->
-                        val selected = answer?.value == option
-                        if (selected) {
-                            Button(onClick = { onValue(option) }, modifier = Modifier.fillMaxWidth()) { Text(option) }
-                        } else {
-                            OutlinedButton(onClick = { onValue(option) }, modifier = Modifier.fillMaxWidth()) { Text(option) }
-                        }
+                        Choice(option, answer?.value == option, Modifier.fillMaxWidth()) { onValue(option) }
                     }
                 }
 
@@ -305,7 +277,6 @@ private fun FieldCard(
                     )
                 }
             }
-        }
     }
 }
 

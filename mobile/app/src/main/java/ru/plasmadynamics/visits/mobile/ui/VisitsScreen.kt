@@ -1,25 +1,14 @@
 package ru.plasmadynamics.visits.mobile.ui
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,21 +54,21 @@ fun VisitsScreen(onOpenVisit: (String) -> Unit) {
     val pending = visits.filter { it.syncStatus == SyncStatus.PENDING_SYNC }
     val done = visits.filter { it.isDone() }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    var tab by remember { mutableStateOf(0) }
+    val tabs = listOf(
+        "Запланированные" to planned.size,
+        "Ожидают отправки" to pending.size,
+        "Завершённые" to done.size,
+    )
 
-        // Плашка статуса синхронизации
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(Modifier.fillMaxSize()) {
+        // Шапка: статус синхронизации + «Обновить»
+        AppHeader(
+            title = "Визиты",
+            subtitle = "Синхронизировано: " +
+                (container.prefs.lastSyncedAt?.let { formatIsoShort(it) } ?: "ещё не было"),
         ) {
-            Text(
-                text = "Синхронизировано: " +
-                    (container.prefs.lastSyncedAt?.let { formatIsoShort(it) } ?: "ещё не было"),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-            )
-            Button(
+            FilledTonalButton(
                 enabled = !syncing,
                 onClick = {
                     scope.launch {
@@ -99,20 +88,31 @@ fun VisitsScreen(onOpenVisit: (String) -> Unit) {
             }
         }
         error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Text(
+                it,
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        var tab by remember { mutableStateOf(0) }
-        val tabs = listOf(
-            "Запланированные (${planned.size})",
-            "Ожидают отправки (${pending.size})",
-            "Завершённые (${done.size})",
-        )
-        TabRow(selectedTabIndex = tab) {
-            tabs.forEachIndexed { i, title ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
+        // Вкладки-счётчики
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            tabs.forEachIndexed { i, (title, count) ->
+                val selected = tab == i
+                Surface(
+                    selected = selected,
+                    onClick = { tab = i },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(count.toString(), style = MaterialTheme.typography.titleLarge)
+                        Text(title, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, minLines = 2)
+                    }
+                }
             }
         }
 
@@ -124,11 +124,15 @@ fun VisitsScreen(onOpenVisit: (String) -> Unit) {
         if (list.isEmpty()) {
             Text(
                 "Нет визитов",
-                Modifier.padding(24.dp),
+                Modifier.fillMaxWidth().padding(32.dp),
+                textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 items(list, key = { it.id }) { visit ->
                     VisitCard(visit, onClick = { onOpenVisit(visit.id) })
                 }
@@ -139,20 +143,18 @@ fun VisitsScreen(onOpenVisit: (String) -> Unit) {
 
 @Composable
 private fun VisitCard(visit: VisitEntity, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(12.dp)) {
-            Text(visit.name, style = MaterialTheme.typography.titleMedium)
-            Text(
-                "${visit.locationName} · ${formatMillis(visit.scheduledAt)}",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                statusLabel(visit.status) +
-                    if (visit.syncStatus == SyncStatus.PENDING_SYNC) " · ожидает отправки" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+    Panel(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(visit.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            StatusChip(visit.status)
         }
+        Text(visit.locationName, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            formatMillis(visit.scheduledAt) +
+                if (visit.syncStatus == SyncStatus.PENDING_SYNC) ", ожидает отправки" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -176,19 +178,17 @@ private fun InspectorPicker(onPicked: (String) -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Выберите инспектора", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Временный экран: аутентификация появится позже",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Spacer(Modifier.height(16.dp))
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        when (val list = users) {
-            null -> if (error == null) CircularProgressIndicator()
-            else -> list.forEach { user ->
-                TextButton(onClick = { onPicked(user.id) }) {
-                    Text("${user.fullName} (${user.login})")
+    Column(Modifier.fillMaxSize()) {
+        AppHeader("Выберите инспектора", "Временный экран: аутентификация появится позже")
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            when (val list = users) {
+                null -> if (error == null) CircularProgressIndicator()
+                else -> list.forEach { user ->
+                    Panel(Modifier.clip(RoundedCornerShape(14.dp)).clickable { onPicked(user.id) }) {
+                        Text(user.fullName, style = MaterialTheme.typography.titleMedium)
+                        Text(user.login, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
