@@ -8,6 +8,7 @@ data class AppConfig(
     val http: HttpConfig,
     val database: DatabaseConfig,
     val storage: StorageConfig,
+    val jwt: JwtConfig,
 ) {
     data class HttpConfig(val port: Int)
 
@@ -24,6 +25,19 @@ data class AppConfig(
         val secretKey: String,
         val bucket: String,
     )
+
+    /** JWT для аутентификации (единый access-токен, см. AGENTS.md). */
+    data class JwtConfig(
+        val secret: String,
+        val ttlSeconds: Long,
+    ) {
+        companion object {
+            fun fromEnv(): JwtConfig = JwtConfig(
+                secret = System.getenv("JWT_SECRET") ?: "dev-secret-change-me",
+                ttlSeconds = System.getenv("JWT_TTL_SECONDS")?.toLongOrNull() ?: (30L * 24 * 60 * 60),
+            )
+        }
+    }
 
     companion object {
         fun fromEnv(): AppConfig = AppConfig(
@@ -42,6 +56,7 @@ data class AppConfig(
                 secretKey = System.getenv("S3_SECRET_KEY") ?: "minioadmin",
                 bucket = System.getenv("S3_BUCKET") ?: "visits-media",
             ),
+            jwt = JwtConfig.fromEnv(),
         )
     }
 }

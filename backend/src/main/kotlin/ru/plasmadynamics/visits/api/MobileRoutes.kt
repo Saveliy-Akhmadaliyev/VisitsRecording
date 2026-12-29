@@ -31,18 +31,19 @@ import java.util.UUID
  */
 fun Route.mobileRoutes() {
     post("/sync") {
+        val inspectorId = call.requireActiveInspector()
         val req = call.receive<SyncRequest>()
 
         val response = transaction {
-            applyVisitPushes(req.changes.visits)
-            applyAnswerPushes(req.changes.answers)
-            applyMediaPushes(req.changes.mediaFiles)
+            applyVisitPushes(inspectorId, req.changes.visits)
+            applyAnswerPushes(inspectorId, req.changes.answers)
+            applyMediaPushes(inspectorId, req.changes.mediaFiles)
 
             // serverTime фиксируем ПОСЛЕ push: записи этого же запроса получат
             // updatedAt < serverTime и не вернутся повторно следующим pull'ом.
             val serverTime = Instant.now()
 
-            val visits = pullVisits(req.inspectorId, req.lastSyncedAt)
+            val visits = pullVisits(inspectorId, req.lastSyncedAt)
             val templateIds = visits.map { it.templateId }.distinct()
             val locationIds = visits.map { it.locationId }.distinct()
 
@@ -61,9 +62,11 @@ fun Route.mobileRoutes() {
 
 // ---------- Push ----------
 
-private fun applyVisitPushes(pushes: List<VisitPush>) {
+private fun applyVisitPushes(inspectorId: UUID, pushes: List<VisitPush>) {
     for (push in pushes) {
-        val current = VisitsTable.selectAll().where { VisitsTable.id eq push.id }.singleOrNull()
+        val current = VisitsTable.selectAll().where {
+            (VisitsTable.id eq push.id) and (VisitsTable.inspectorId eq inspectorId)
+        }.singleOrNull()
             ?: throw ApiException(HttpStatusCode.NotFound, "Визит ${push.id} не найден")
         // Защита от отката: завершённый на сервере визит остаётся COMPLETED.
         val status =
@@ -78,9 +81,9 @@ private fun applyVisitPushes(pushes: List<VisitPush>) {
     }
 }
 
-private fun applyAnswerPushes(pushes: List<AnswerPush>) {
+private fun applyAnswerPushes(inspectorId: UUID, pushes: List<AnswerPush>) {
     for (push in pushes) {
-        requireVisit(push.visitId)
+        requireVisit(inspectorId, push.visitId)
         TemplateFieldsTable.selectAll().where { TemplateFieldsTable.id eq push.fieldId }.singleOrNull()
             ?: throw ApiException(HttpStatusCode.NotFound, "Пункт шаблона ${push.fieldId} не найден")
         VisitAnswersTable.upsert {
@@ -94,9 +97,9 @@ private fun applyAnswerPushes(pushes: List<AnswerPush>) {
     }
 }
 
-private fun applyMediaPushes(pushes: List<MediaPush>) {
+private fun applyMediaPushes(inspectorId: UUID, pushes: List<MediaPush>) {
     for (push in pushes) {
-        requireVisit(push.visitId)
+        requireVisit(inspectorId, push.visitId)
         MediaFilesTable.upsert {
             it[MediaFilesTable.id] = push.id
             it[MediaFilesTable.visitId] = push.visitId
@@ -108,8 +111,11 @@ private fun applyMediaPushes(pushes: List<MediaPush>) {
     }
 }
 
-private fun requireVisit(visitId: UUID) {
-    VisitsTable.selectAll().where { VisitsTable.id eq visitId }.singleOrNull()
+/** Визит должен существовать И принадлежать текущему инспектору (иначе 404). */
+private fun requireVisit(inspectorId: UUID, visitId: UUID) {
+    VisitsTable.selectAll().where {
+        (VisitsTable.id eq visitId) and (VisitsTable.inspectorId eq inspectorId)
+    }.singleOrNull()
         ?: throw ApiException(HttpStatusCode.NotFound, "Визит $visitId не найден")
 }
 

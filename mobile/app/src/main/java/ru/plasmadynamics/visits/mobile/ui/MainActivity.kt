@@ -12,6 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import ru.plasmadynamics.visits.mobile.App
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,12 +40,25 @@ private sealed interface Screen {
 
 @Composable
 fun VisitsApp() {
+    val context = LocalContext.current
+    val container = (context.applicationContext as App).container
+    var loggedIn by remember { mutableStateOf(container.authStore.isLoggedIn) }
+
+    // Не вошли — экран входа (регистрации нет: сотрудников создаёт админ).
+    if (!loggedIn) {
+        LoginScreen(onLoggedIn = { loggedIn = true })
+        return
+    }
+
     var screen by remember { mutableStateOf<Screen>(Screen.List) }
 
     BackHandler(enabled = screen != Screen.List) { screen = Screen.List }
 
     when (val s = screen) {
-        Screen.List -> VisitsScreen(onOpenVisit = { screen = Screen.Details(it) })
+        Screen.List -> VisitsScreen(
+            onOpenVisit = { screen = Screen.Details(it) },
+            onLogout = { loggedIn = false },
+        )
         is Screen.Details -> VisitDetailsScreen(
             visitId = s.visitId,
             onBack = { screen = Screen.List },

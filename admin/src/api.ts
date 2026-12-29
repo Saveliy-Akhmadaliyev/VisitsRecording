@@ -1,5 +1,6 @@
 // Минимальный клиент REST API бекенда. Все пути — через Vite-прокси /api -> :8080.
-// TODO(аутентификация): добавить JWT в заголовок Authorization после реализации /api/auth/login.
+// Аутентификация: access-токен из localStorage в заголовке Authorization;
+// при 401 сессия сбрасывается и вызывается зарегистрированный обработчик (App).
 
 import type {
   DashboardSummary, InspectorStat, Location, ProblemLocation, Template,
@@ -7,13 +8,74 @@ import type {
 } from './types'
 
 const BASE = '/api/admin'
+const TOKEN_KEY = 'visits_token'
+const USER_KEY = 'visits_user'
+
+export interface AuthUser {
+  id: string
+  fullName: string
+  login: string
+  role: UserRole
+  isActive: boolean
+}
+
+let onUnauthorized: (() => void) | null = null
+export function setOnUnauthorized(cb: (() => void) | null) {
+  onUnauthorized = cb
+}
+
+export function getStoredUser(): AuthUser | null {
+  const raw = localStorage.getItem(USER_KEY)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as AuthUser
+  } catch {
+    return null
+  }
+}
+
+function clearSession() {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USER_KEY)
+}
+
+/** Вход: единый эндпоинт для админов и инспекторов. Сохраняет токен + профиль. */
+export async function login(login: string, password: string): Promise<AuthUser> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login, password }),
+  })
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(data?.error ?? `HTTP ${res.status}`)
+  }
+  const data = (await res.json()) as { token: string; user: AuthUser }
+  localStorage.setItem(TOKEN_KEY, data.token)
+  localStorage.setItem(USER_KEY, JSON.stringify(data.user))
+  return data.user
+}
+
+/** Явный выход. */
+export function logout() {
+  clearSession()
+}
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = localStorage.getItem(TOKEN_KEY)
   const res = await fetch(BASE + path, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+  if (res.status === 401) {
+    clearSession()
+    onUnauthorized?.()
+    throw new Error('Сессия истекла')
+  }
   if (!res.ok) {
     let message = `HTTP ${res.status}`
     try {

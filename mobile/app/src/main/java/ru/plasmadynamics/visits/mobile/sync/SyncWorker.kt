@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import ru.plasmadynamics.visits.mobile.App
+import ru.plasmadynamics.visits.mobile.net.UnauthorizedException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -25,6 +26,11 @@ class SyncWorker(appContext: Context, params: WorkerParameters) :
         return try {
             container.syncRepository.syncNow()
             Result.success()
+        } catch (e: UnauthorizedException) {
+            // Токен истёк: повторять бессмысленно. Сессия сбросится при следующем
+            // открытии приложения (экран входа).
+            container.authRepository.handleUnauthorized()
+            Result.failure()
         } catch (e: Exception) {
             if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
         }

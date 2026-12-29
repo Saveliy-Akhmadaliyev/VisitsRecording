@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import DashboardPage from './pages/Dashboard'
 import UsersPage from './pages/Users'
 import LocationsPage from './pages/Locations'
 import TemplatesPage from './pages/Templates'
 import VisitsPage from './pages/Visits'
+import LoginPage from './Login'
+import { getStoredUser, logout, setOnUnauthorized } from './api'
+import type { AuthUser } from './api'
 import { Icon, Avatar } from './ui'
 import type { IconName } from './ui'
 
@@ -18,9 +21,24 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ]
 
 // Навигация — простые вкладки без react-router (минимальность намеренная).
-// TODO(делегирование): при росте админки можно перейти на react-router-dom.
 export default function App() {
   const [tab, setTab] = useState<Tab>('dashboard')
+  const [user, setUser] = useState<AuthUser | null>(() => getStoredUser())
+
+  // 401 на любом запросе -> сброс сессии -> экран входа.
+  useEffect(() => {
+    setOnUnauthorized(() => setUser(null))
+    return () => setOnUnauthorized(null)
+  }, [])
+
+  if (!user) {
+    return <LoginPage onLogin={setUser} />
+  }
+
+  const handleLogout = () => {
+    logout()
+    setUser(null)
+  }
 
   return (
     <div className="app">
@@ -47,13 +65,20 @@ export default function App() {
           ))}
         </nav>
 
-        {/* TODO(аутентификация): подставлять реального пользователя после появления /api/auth/login */}
         <div className="sidebar-foot">
-          <Avatar name="Admin" />
+          <Avatar name={user.fullName} />
           <div>
-            <div className="who">admin</div>
-            <div className="role">Администратор</div>
+            <div className="who">{user.fullName}</div>
+            <div className="role">{user.role === 'ADMIN' ? 'Администратор' : 'Инспектор'}</div>
           </div>
+          <button
+            className="btn ghost"
+            onClick={handleLogout}
+            title="Выйти"
+            style={{ marginLeft: 'auto', color: 'var(--sidebar-text)' }}
+          >
+            <Icon name="logout" />
+          </button>
         </div>
       </aside>
 

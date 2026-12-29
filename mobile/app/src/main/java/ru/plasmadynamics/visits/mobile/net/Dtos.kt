@@ -33,8 +33,6 @@ data class PresignResponse(val urls: List<PresignedUrl>)
 
 @Serializable
 data class SyncRequest(
-    // TODO(аутентификация): убрать, inspectorId будет в JWT.
-    val inspectorId: String,
     /** serverTime из прошлого ответа; null — первая синхронизация. */
     val lastSyncedAt: String? = null,
     val changes: SyncChanges = SyncChanges(),
@@ -135,13 +133,29 @@ data class SyncLocation(
     val targetLon: Double? = null,
 )
 
-// ---------- DEV: выбор инспектора до появления аутентификации ----------
+// ---------- Аутентификация ----------
 
 @Serializable
-data class UserOut(
+data class LoginRequest(
+    val login: String,
+    val password: String,
+)
+
+@Serializable
+data class LoginResponse(
+    val token: String,
+    val user: LoginUser,
+)
+
+@Serializable
+data class LoginUser(
     val id: String,
     val fullName: String,
     val login: String,
     val role: String,
-    val isActive: Boolean,
+    val isActive: Boolean = true,
 )
+
+/** Тело ошибки API: бек отдаёт {"error": "..."} (см. admin/src/api.ts). */
+@Serializable
+data class ErrorResponse(val error: String)

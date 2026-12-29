@@ -38,8 +38,6 @@ data class PresignResponse(val urls: List<PresignedUrl> = emptyList())
 
 @Serializable
 data class SyncRequest(
-    // TODO(аутентификация): брать inspectorId из JWT, а не из тела запроса.
-    @Serializable(with = UUIDSerializer::class) val inspectorId: UUID,
     /** server_time из ПРОШЛОГО ответа синка (не часы телефона!). null — первая синхронизация. */
     @Serializable(with = InstantSerializer::class) val lastSyncedAt: Instant? = null,
     val changes: SyncChanges = SyncChanges(),

@@ -40,14 +40,11 @@ class SyncRepository(
 ) {
 
     suspend fun syncNow() {
-        val inspectorId = prefs.inspectorId ?: error("Инспектор не выбран")
-
         uploadPendingMedia()
 
         val pending = db.visitDao().getPending()
         val response = api.sync(
             SyncRequest(
-                inspectorId = inspectorId,
                 lastSyncedAt = prefs.lastSyncedAt,
                 changes = buildChanges(pending),
             ),

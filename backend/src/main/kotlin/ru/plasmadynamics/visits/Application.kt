@@ -3,6 +3,7 @@ package ru.plasmadynamics.visits
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
+import io.ktor.server.auth.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.*
@@ -13,8 +14,12 @@ import io.ktor.server.routing.*
 import kotlinx.serialization.json.Json
 import ru.plasmadynamics.visits.api.*
 import ru.plasmadynamics.visits.api.dto.ErrorResponse
+import ru.plasmadynamics.visits.auth.JWT_AUTH
+import ru.plasmadynamics.visits.auth.configureAuth
+import ru.plasmadynamics.visits.auth.requireRole
 import ru.plasmadynamics.visits.config.AppConfig
 import ru.plasmadynamics.visits.db.DatabaseFactory
+import ru.plasmadynamics.visits.domain.UserRole
 import ru.plasmadynamics.visits.storage.MediaStorage
 
 fun main() {
@@ -23,11 +28,15 @@ fun main() {
     val storage = MediaStorage(config.storage)
 
     embeddedServer(Netty, port = config.http.port, host = "0.0.0.0") {
-        module(storage)
+        module(storage, config.jwt)
     }.start(wait = true)
 }
 
-fun Application.module(storage: MediaStorage? = null) {
+@Suppress("DEPRECATION") // Route.intercept для проверки роли; в Ktor 3 помечен устаревшим, но корректен.
+fun Application.module(
+    storage: MediaStorage? = null,
+    jwtConfig: AppConfig.JwtConfig = AppConfig.JwtConfig.fromEnv(),
+) {
     install(ContentNegotiation) {
         json(Json {
             ignoreUnknownKeys = true
@@ -47,22 +56,29 @@ fun Application.module(storage: MediaStorage? = null) {
         }
     }
 
+    configureAuth(jwtConfig)
+
     routing {
         get("/health") { call.respondText("OK") }
 
-        // TODO(аутентификация): закрыть /api/admin проверкой JWT и роли ADMIN,
-        // /api/mobile — проверкой JWT и роли INSPECTOR.
-        route("/api/admin") {
-            usersRoutes()
-            locationsRoutes()
-            templatesRoutes()
-            visitsRoutes()
-            dashboardRoutes()
-        }
+        // Вход доступен без токена; всё остальное — по ролям.
+        authRoutes(jwtConfig)
 
-        route("/api/mobile") {
-            if (storage != null) mediaRoutes(storage)
-            mobileRoutes()
+        authenticate(JWT_AUTH) {
+            route("/api/admin") {
+                intercept(ApplicationCallPipeline.Call) { call.requireRole(UserRole.ADMIN) }
+                usersRoutes()
+                locationsRoutes()
+                templatesRoutes()
+                visitsRoutes()
+                dashboardRoutes()
+            }
+
+            route("/api/mobile") {
+                intercept(ApplicationCallPipeline.Call) { call.requireRole(UserRole.INSPECTOR) }
+                if (storage != null) mediaRoutes(storage)
+                mobileRoutes()
+            }
         }
     }
 }

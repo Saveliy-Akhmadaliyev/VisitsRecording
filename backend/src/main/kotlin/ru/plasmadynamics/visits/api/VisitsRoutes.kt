@@ -7,6 +7,7 @@ import io.ktor.server.routing.*
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.transactions.transaction
 import ru.plasmadynamics.visits.api.dto.*
+import ru.plasmadynamics.visits.auth.requireRole
 import ru.plasmadynamics.visits.domain.UserRole
 import ru.plasmadynamics.visits.domain.VisitStatus
 import ru.plasmadynamics.visits.tables.*
@@ -61,6 +62,7 @@ fun Route.visitsRoutes() {
         // Назначить визит.
         post {
             val req = call.receive<VisitCreateRequest>()
+            val adminId = call.requireRole(UserRole.ADMIN).id
             val id = UUID.randomUUID()
             transaction {
                 val template = TemplatesTable.selectAll().where { TemplatesTable.id eq req.templateId }.singleOrNull()
@@ -72,12 +74,6 @@ fun Route.visitsRoutes() {
                 if (inspector[UsersTable.role] != UserRole.INSPECTOR) {
                     throw ApiException(HttpStatusCode.BadRequest, "Визит можно назначить только инспектору")
                 }
-
-                // TODO(аутентификация): брать admin_id из JWT. Пока — первый активный администратор.
-                val adminId = UsersTable.selectAll()
-                    .where { (UsersTable.role eq UserRole.ADMIN) and (UsersTable.isActive eq true) }
-                    .limit(1).singleOrNull()?.get(UsersTable.id)
-                    ?: throw ApiException(HttpStatusCode.InternalServerError, "В системе нет активного администратора")
 
                 VisitsTable.insert {
                     it[VisitsTable.id] = id

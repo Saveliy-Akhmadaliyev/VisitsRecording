@@ -3,6 +3,8 @@ package ru.plasmadynamics.visits.mobile
 import android.app.Application
 import android.content.Context
 import androidx.room.Room
+import ru.plasmadynamics.visits.mobile.auth.AuthRepository
+import ru.plasmadynamics.visits.mobile.auth.AuthStore
 import ru.plasmadynamics.visits.mobile.db.AppDatabase
 import ru.plasmadynamics.visits.mobile.net.VisitsApi
 import ru.plasmadynamics.visits.mobile.sync.SyncPrefs
@@ -25,7 +27,9 @@ class App : Application() {
  */
 class AppContainer(context: Context) {
     val prefs = SyncPrefs(context)
-    val api = VisitsApi()
+    val authStore = AuthStore(context)
+    val api = VisitsApi(tokenProvider = { authStore.token })
     val db = Room.databaseBuilder(context, AppDatabase::class.java, "visits.db").build()
     val syncRepository = SyncRepository(api, db, prefs)
+    val authRepository = AuthRepository(api, authStore, db, prefs, context.filesDir)
 }

@@ -75,7 +75,7 @@ fun Route.usersRoutes() {
     }
 }
 
-private fun ResultRow.toUserOut() = UserOut(
+internal fun ResultRow.toUserOut() = UserOut(
     id = this[UsersTable.id],
     fullName = this[UsersTable.fullName],
     login = this[UsersTable.login],

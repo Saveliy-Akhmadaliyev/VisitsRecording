@@ -59,6 +59,9 @@ dependencies {
     // Фоновая синхронизация
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
+    // Безопасное хранение токена (Android Keystore)
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+
     // Сеть: тот же Ktor + kotlinx.serialization, что и на беке
     implementation("io.ktor:ktor-client-okhttp:3.0.3")
     implementation("io.ktor:ktor-client-content-negotiation:3.0.3")

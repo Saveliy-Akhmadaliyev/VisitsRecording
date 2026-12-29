@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,14 +24,14 @@ import kotlinx.coroutines.launch
 import ru.plasmadynamics.visits.mobile.App
 import ru.plasmadynamics.visits.mobile.db.SyncStatus
 import ru.plasmadynamics.visits.mobile.db.VisitEntity
-import ru.plasmadynamics.visits.mobile.net.UserOut
+import ru.plasmadynamics.visits.mobile.net.UnauthorizedException
 
 /**
  * Главный экран: вкладки «Запланированные / Ожидают отправки / Завершённые»,
- * плашка синхронизации + кнопка «Обновить».
+ * плашка синхронизации + кнопка «Обновить» и «Выйти».
  */
 @Composable
-fun VisitsScreen(onOpenVisit: (String) -> Unit) {
+fun VisitsScreen(onOpenVisit: (String) -> Unit, onLogout: () -> Unit) {
     val context = LocalContext.current
     val container = (context.applicationContext as App).container
     val scope = rememberCoroutineScope()
@@ -40,15 +39,6 @@ fun VisitsScreen(onOpenVisit: (String) -> Unit) {
     val visits by container.db.visitDao().observeAll().collectAsState(initial = emptyList())
     var syncing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var inspectorChosen by remember { mutableStateOf(container.prefs.inspectorId != null) }
-
-    if (!inspectorChosen) {
-        InspectorPicker(onPicked = {
-            container.prefs.inspectorId = it
-            inspectorChosen = true
-        })
-        return
-    }
 
     val planned = visits.filter { it.isPlanned() }
     val pending = visits.filter { it.syncStatus == SyncStatus.PENDING_SYNC }
@@ -62,28 +52,49 @@ fun VisitsScreen(onOpenVisit: (String) -> Unit) {
     )
 
     Column(Modifier.fillMaxSize()) {
-        // Шапка: статус синхронизации + «Обновить»
+        // Шапка: имя инспектора + статус синхронизации; «Обновить» и «Выйти».
         AppHeader(
             title = "Визиты",
-            subtitle = "Синхронизировано: " +
-                (container.prefs.lastSyncedAt?.let { formatIsoShort(it) } ?: "ещё не было"),
+            subtitle = listOfNotNull(
+                container.authStore.fullName,
+                "Синхронизировано: " +
+                    (container.prefs.lastSyncedAt?.let { formatIsoShort(it) } ?: "ещё не было"),
+            ).joinToString(" · "),
         ) {
-            FilledTonalButton(
-                enabled = !syncing,
-                onClick = {
-                    scope.launch {
-                        syncing = true
-                        error = null
-                        error = runCatching { container.syncRepository.syncNow() }
-                            .exceptionOrNull()?.message
-                        syncing = false
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(
+                    enabled = !syncing,
+                    onClick = {
+                        scope.launch {
+                            syncing = true
+                            error = null
+                            val failure = runCatching { container.syncRepository.syncNow() }
+                                .exceptionOrNull()
+                            if (failure is UnauthorizedException) {
+                                container.authRepository.handleUnauthorized()
+                                onLogout()
+                            } else {
+                                error = failure?.message
+                            }
+                            syncing = false
+                        }
+                    },
+                ) {
+                    if (syncing) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Обновить")
                     }
-                },
-            ) {
-                if (syncing) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                } else {
-                    Text("Обновить")
+                }
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            container.authRepository.logout()
+                            onLogout()
+                        }
+                    },
+                ) {
+                    Text("Выйти", color = Color.White)
                 }
             }
         }
@@ -155,43 +166,6 @@ private fun VisitCard(visit: VisitEntity, onClick: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-/**
- * DEV-заглушка вместо экрана входа: аутентификации на беке ещё нет, поэтому
- * инспектор выбирается из списка (TODO: заменить на логин/пароль + JWT).
- */
-@Composable
-private fun InspectorPicker(onPicked: (String) -> Unit) {
-    val context = LocalContext.current
-    val container = (context.applicationContext as App).container
-    var users by remember { mutableStateOf<List<UserOut>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        try {
-            val all = container.api.users()
-            users = all.filter { it.role == "INSPECTOR" && it.isActive }
-        } catch (e: Exception) {
-            error = e.message
-        }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        AppHeader("Выберите инспектора", "Временный экран: аутентификация появится позже")
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            when (val list = users) {
-                null -> if (error == null) CircularProgressIndicator()
-                else -> list.forEach { user ->
-                    Panel(Modifier.clip(RoundedCornerShape(14.dp)).clickable { onPicked(user.id) }) {
-                        Text(user.fullName, style = MaterialTheme.typography.titleMedium)
-                        Text(user.login, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
     }
 }
 
